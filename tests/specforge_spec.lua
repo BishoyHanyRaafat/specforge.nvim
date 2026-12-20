@@ -90,6 +90,13 @@ describe("Reusable adapter fixture suite", function()
 	end)
 end)
 
+describe("Health check", function()
+	it("runs without an active checkhealth buffer", function()
+		local ok, err = pcall(require("specforge.health").check)
+		assert.is_true(ok, err)
+	end)
+end)
+
 describe("Adapter Contracts", function()
 	it("validates required methods and fields on registration", function()
 		assert.has_error(function()

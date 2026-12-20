@@ -47,6 +47,8 @@ See [docs/architecture.md](docs/architecture.md) for the complete data model and
 | `:SpecforgeDiscover` | Discover and list all endpoints in the project                 |
 | `:SpecforgeConfig`   | Inspect resolved configuration and project root                |
 
+Run `:checkhealth specforge` to inspect Neovim compatibility, adapter contracts, Tree-sitter availability, project JSON configuration, and optional gopls status.
+
 
 ## Project Configuration (`.specforge.json`)
 
