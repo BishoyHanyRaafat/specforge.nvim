@@ -353,17 +353,7 @@ function M.discover_project(opts)
 		return nil
 	end
 	if opts.silent ~= true then
-		local lines = {
-			string.format("Discovered %d endpoint(s) in %s", #endpoints, ctx.project.root),
-			string.rep("─", 60),
-		}
-		for _, ep in ipairs(endpoints) do
-			local m = endpoint_mod.has_value(ep.method) and ep.method.value or "?"
-			local p = endpoint_mod.has_value(ep.path) and ep.path.value or "?"
-			local h = ep.id ~= "" and ep.id or ep.metadata.handler
-			table.insert(lines, string.format("%-7s %-30s -> %s", m, p, h))
-		end
-		preview_ui.show_text("Specforge Endpoints", lines, ctx.project.config.ui)
+		require("specforge.ui.picker").show_endpoints(endpoints, ctx.project.config.ui)
 	end
 
 	return endpoints

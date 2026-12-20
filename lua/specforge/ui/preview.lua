@@ -6,6 +6,20 @@ local input_ui = require("specforge.ui.input")
 
 local M = {}
 
+---@class SpecforgeNuiPopup
+---@field bufnr integer
+---@field winid integer|nil
+---@field unmount fun(self: SpecforgeNuiPopup)
+---@field map fun(self: SpecforgeNuiPopup, mode: string, lhs: string, callback: function, opts?: table)
+---@field on fun(self: SpecforgeNuiPopup, event: any, callback: function)
+
+---@class SpecforgePreviewOptions
+---@field endpoint SpecforgeEndpoint
+---@field render_fn fun(ep: SpecforgeEndpoint): string[]
+---@field on_confirm fun(ep: SpecforgeEndpoint, doc_lines: string[])
+---@field ui_config? table
+---@field title? string
+
 ---@param field SpecforgeInferredValue|nil
 ---@return string
 local function fmt_inferred(field)
@@ -65,7 +79,7 @@ end
 ---@param title string
 ---@param lines string[]
 ---@param ui_cfg? table
----@return NuiPopup
+---@return SpecforgeNuiPopup
 local function open_popup(title, lines, ui_cfg)
 	ui_cfg = ui_cfg or {}
 
@@ -146,13 +160,7 @@ function M.show_text(title, lines, ui_cfg)
 	popup:map("n", "<Esc>", close, { noremap = true, nowait = true })
 end
 
----@param opts {
---- endpoint: SpecforgeEndpoint,
---- render_fn: fun(ep: SpecforgeEndpoint): string[],
---- on_confirm: fun(ep: SpecforgeEndpoint, doc_lines: string[]),
---- ui_config?: table,
---- title?: string
----}
+---@param opts SpecforgePreviewOptions
 function M.confirm_endpoint(opts)
 	local ep = opts.endpoint
 	local doc_lines = opts.render_fn(ep)
@@ -216,6 +224,7 @@ function M.confirm_endpoint(opts)
 	popup:map("n", "<CR>", accept, { noremap = true })
 	popup:map("n", "e", edit, { noremap = true })
 	popup:map("n", "q", close, { noremap = true })
+	popup:map("n", "<Esc>", close, { noremap = true })
 
 	popup:on(event.BufWipeout, function()
 		finished = true
