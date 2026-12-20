@@ -209,8 +209,6 @@ local function parse_handler_expr(expr)
 	return nil, nil
 end
 
----@param filepath string
----@return string|nil
 ---@param ctx table
 ---@param proj SpecforgeProject
 ---@return boolean
@@ -532,8 +530,7 @@ end
 
 ---@param fn_info SpecforgeFunctionInfo
 ---@param proj SpecforgeProject Project to scan.
----@param common_api table Shared project and source services.
----@param lang_adapter SpecforgeLanguageAdapter Language adapter used for helper registrations.
+---@param lang_adapter SpecforgeLanguageAdapter Language adapter used for request type lookup.
 ---@return SpecforgeHandlerAnalysis
 function M.analyze_handler(fn_info, proj, lang_adapter)
 	local ctx_var
@@ -771,9 +768,11 @@ end
 function M.get_current_route(fn_info, proj, common_api, callback)
 	common_api = common_api or common
 	local function local_routes(reason)
-		local ok, routes = pcall(M.discover_routes, proj, common_api, require("specforge.adapters.languages.go"))
-		if not ok then
-			callback({}, (reason and (reason .. "; ") or "") .. "local route scan failed: " .. tostring(routes))
+		local ok, routes, scan_err =
+			pcall(M.discover_routes, proj, common_api, require("specforge.adapters.languages.go"))
+		if not ok or scan_err then
+			local detail = ok and scan_err or routes
+			callback({}, (reason and (reason .. "; ") or "") .. "local route scan failed: " .. tostring(detail))
 			return
 		end
 		local matches = {}
@@ -822,63 +821,32 @@ function M.get_current_route(fn_info, proj, common_api, callback)
 			return
 		end
 
-		local routes = {}
-		local seen = {}
-
+		local referenced_files = {}
 		for _, reference in ipairs(references) do
-			local reference_bufnr = load_buffer(reference.file, common_api)
-
-			if reference_bufnr then
-				local src = {
-					file = reference.file,
-					lines = vim.api.nvim_buf_get_lines(reference_bufnr, 0, -1, false),
-					ts_source = reference_bufnr,
-				}
-
-				local root = common_api.ts.parse(src, "go")
-
-				if root then
-					local row = reference.line - 1
-					local col = reference.character
-
-					local node = root:named_descendant_for_range(row, col, row, col + 1)
-
-					if node then
-						local call = enclosing_route_call(node, src, row, col)
-
-						if call then
-							local groups = collect_group_prefixes(root, src)
-
-							local route = parse_route_call(call, src, fn_info, groups, reference)
-
-							if route then
-								local key = table.concat({
-									route.file,
-									route.line,
-									route.method,
-									route.path,
-								}, ":")
-
-								if not seen[key] then
-									seen[key] = true
-									routes[#routes + 1] = route
-								end
-							end
-						end
-					end
-				end
-			end
+			referenced_files[vim.fs.normalize(reference.file)] = true
 		end
 
-		table.sort(routes, function(a, b)
+		local ok, routes, scan_err =
+			pcall(M.discover_routes, proj, common_api, require("specforge.adapters.languages.go"))
+		if not ok or scan_err then
+			local detail = ok and scan_err or routes
+			callback({}, "Unable to inspect referenced Gin routes: " .. tostring(detail))
+			return
+		end
+
+		local matches = {}
+		for _, route in ipairs(routes or {}) do
+			if route.handler_name == fn_info.name and referenced_files[vim.fs.normalize(route.file)] then
+				matches[#matches + 1] = route
+			end
+		end
+		table.sort(matches, function(a, b)
 			if a.file ~= b.file then
 				return a.file < b.file
 			end
-
 			return a.line < b.line
 		end)
-
-		callback(routes)
+		callback(matches)
 	end)
 end
 return M

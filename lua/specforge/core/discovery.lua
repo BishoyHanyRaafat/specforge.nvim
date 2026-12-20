@@ -64,7 +64,8 @@ end
 ---@param lang_adapter SpecforgeLanguageAdapter
 ---@param fw_adapter SpecforgeFrameworkAdapter
 ---@param gen_adapter SpecforgeGeneratorAdapter|nil
----@return table[]
+---@return table[]|nil endpoints
+---@return string|nil err
 function M.discover_all(proj, lang_adapter, fw_adapter, gen_adapter)
 	if
 		not fw_adapter.capabilities

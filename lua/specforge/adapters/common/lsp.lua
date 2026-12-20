@@ -131,7 +131,7 @@ end
 
 ---@param opts? SpecforgeFindReferencesOptions
 ---@param callback fun(references: SpecforgeReference[], err?: string)
----@return integer[]|nil request_ids
+---@return integer|nil request_id
 function M.find_references(opts, callback)
 	opts = opts or {}
 

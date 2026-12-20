@@ -6,13 +6,16 @@ local M = {}
 ---@param doc_lines string[]
 ---@return integer start_line, integer end_line
 function M.apply_to_buffer(bufnr, fn_info, doc_lines)
-	local start_idx, end_idx
-	if fn_info.existing_doc_start and fn_info.existing_doc_end then
-		start_idx = fn_info.existing_doc_start - 1
-		end_idx = fn_info.existing_doc_end
+	local start_idx = fn_info.start_line - 1
+	local end_idx = fn_info.start_line - 1
+	local doc_start = fn_info.existing_doc_start
+	local doc_end = fn_info.existing_doc_end
+	if doc_start ~= nil and doc_end ~= nil then
+		start_idx = doc_start - 1
+		end_idx = doc_end
 	else
 		start_idx = fn_info.start_line - 1
-		end_idx = fn_info.start_line - 1
+		end_idx = start_idx
 	end
 
 	vim.api.nvim_buf_set_lines(bufnr, start_idx, end_idx, false, doc_lines)

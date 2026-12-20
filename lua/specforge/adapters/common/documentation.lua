@@ -10,6 +10,11 @@ local DEFAULT_COMMENT_TYPES = {
 ---@field comment_types? table<string, boolean>
 ---@field skip_types? table<string, boolean>
 
+---@class SpecforgeExistingDoc
+---@field existing_doc_start? integer
+---@field existing_doc_end? integer
+---@field existing_doc_lines? string[]
+
 ---@param node TSNode
 ---@param opts? SpecforgeDocOpts
 ---@return integer|nil doc_start
@@ -56,11 +61,7 @@ end
 ---@param node TSNode
 ---@param src SpecforgeLanguageSource
 ---@param opts? SpecforgeDocOpts
----@return {
----  existing_doc_start?: integer,
----  existing_doc_end?: integer,
----  existing_doc_lines?: string[]
----}
+---@return SpecforgeExistingDoc
 function M.existing_doc(node, src, opts)
 	local doc_start, doc_end = M.find_doc_range(node, opts)
 

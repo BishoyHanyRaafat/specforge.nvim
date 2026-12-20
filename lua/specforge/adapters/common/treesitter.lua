@@ -3,6 +3,7 @@ local M = {}
 ---@param src SpecforgeLanguageSource
 ---@param lang string
 ---@return vim.treesitter.LanguageTree|nil
+---@return string|nil err
 local function create_parser(src, lang)
 	local ok, parser
 
@@ -19,9 +20,6 @@ local function create_parser(src, lang)
 	return parser, nil
 end
 
----@param src SpecforgeLanguageSource
----@param lang string
----@return TSNode|nil
 ---Parse a source descriptor with Tree-sitter and return an actionable parser error.
 ---@param src SpecforgeLanguageSource Source descriptor from `common.source`.
 ---@param lang string Installed Tree-sitter language name.

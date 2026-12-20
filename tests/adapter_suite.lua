@@ -17,13 +17,24 @@ local function expect(ok, message)
 	end
 end
 
+---@generic T
+---@param value T|nil
+---@param message string
+---@return T
+local function require_value(value, message)
+	if value == nil then
+		fail(message)
+	end
+	return value
+end
+
 local function route_key(route)
 	return table.concat({ route.method or "", route.path or "", route.handler_name or "" }, " ")
 end
 
 ---Run reusable contract and integration checks against a fixture project.
 ---The fixture must contain `.specforge.json` selecting registered adapters.
----@param opts { project_root: string, expected_routes?: SpecforgeRouteInfo[], expected_types?: string[], timeout_ms?: integer }
+---@param opts { project_root: string, expected_routes?: SpecforgeRouteInfo[], expected_types?: string[], timeout_ms?: integer, resolve_handler?: fun(route: SpecforgeRouteInfo, candidates: SpecforgeFunctionInfo[]): SpecforgeFunctionInfo }
 ---@return { project: SpecforgeProject, routes: SpecforgeRouteInfo[], endpoints: SpecforgeEndpoint[], checked_handlers: integer }
 local function run_suite(opts)
 	if type(opts) ~= "table" or type(opts.project_root) ~= "string" or opts.project_root == "" then
@@ -33,12 +44,18 @@ local function run_suite(opts)
 	expect(proj.config_source ~= nil, "fixture project must have a readable .specforge.json")
 	expect(proj.config_error == nil, "fixture config failed to load: " .. tostring(proj.config_error))
 
-	local lang = contracts.get_language(proj.config.language)
-	local framework = contracts.get_framework(proj.config.framework)
-	local generator = contracts.get_generator(proj.config.generator)
-	expect(lang ~= nil, "configured language adapter is not registered: " .. tostring(proj.config.language))
-	expect(framework ~= nil, "configured framework adapter is not registered: " .. tostring(proj.config.framework))
-	expect(generator ~= nil, "configured generator adapter is not registered: " .. tostring(proj.config.generator))
+	local lang = require_value(
+		contracts.get_language(proj.config.language),
+		"configured language adapter is not registered: " .. tostring(proj.config.language)
+	)
+	local framework = require_value(
+		contracts.get_framework(proj.config.framework),
+		"configured framework adapter is not registered: " .. tostring(proj.config.framework)
+	)
+	local generator = require_value(
+		contracts.get_generator(proj.config.generator),
+		"configured generator adapter is not registered: " .. tostring(proj.config.generator)
+	)
 
 	local checks = { { "language", lang }, { "framework", framework }, { "generator", generator } }
 	for _, item in ipairs(checks) do
@@ -58,7 +75,7 @@ local function run_suite(opts)
 	if framework.capabilities.route_discovery then
 		routes, route_err = framework.discover_routes(proj, common, lang)
 		expect(route_err == nil, "project route discovery failed: " .. tostring(route_err))
-		expect(type(routes) == "table", "discover_routes must return a route list")
+		routes = require_value(routes, "discover_routes must return a route list")
 	else
 		expect(type(opts.expected_routes) ~= "table", "expected_routes requires route_discovery capability")
 		routes = {}
@@ -86,19 +103,19 @@ local function run_suite(opts)
 		function_by_name[fn.name][#function_by_name[fn.name] + 1] = fn
 	end
 
-	local endpoints = discovery.discover_all(proj, lang, framework, generator)
-	expect(type(endpoints) == "table", "core project discovery failed")
+	local endpoints =
+		require_value(discovery.discover_all(proj, lang, framework, generator), "core project discovery failed")
 	local checked_handlers = 0
 	for _, route in ipairs(routes) do
-		local candidates = function_by_name[route.handler_name]
-		expect(
-			candidates and #candidates > 0,
+		local candidates = require_value(
+			function_by_name[route.handler_name],
 			"no local function found for route handler " .. tostring(route.handler_name)
 		)
+		expect(#candidates > 0, "no local function found for route handler " .. tostring(route.handler_name))
 		local fn = opts.resolve_handler and opts.resolve_handler(route, candidates) or candidates[1]
-		expect(fn ~= nil, "could not resolve route handler " .. route.handler_name)
-		local src, source_err = common.source.open_source(fn.file)
-		expect(src ~= nil, "unable to open handler source: " .. tostring(source_err))
+		fn = require_value(fn, "could not resolve route handler " .. route.handler_name)
+		local source, source_err = common.source.open_source(fn.file)
+		local src = require_value(source, "unable to open handler source: " .. tostring(source_err))
 		local ctx = {
 			file = fn.file,
 			filetype = vim.filetype.match({ filename = fn.file }) or "",
@@ -109,7 +126,7 @@ local function run_suite(opts)
 		expect(lang.supports(ctx) == true, "language adapter does not support fixture source " .. fn.file)
 		expect(framework.supports(ctx, proj) == true, "framework adapter does not support fixture project")
 		local current_fn, function_err = lang.get_current_function(ctx)
-		expect(current_fn ~= nil, "get_current_function failed: " .. tostring(function_err))
+		current_fn = require_value(current_fn, "get_current_function failed: " .. tostring(function_err))
 		expect(current_fn.name == fn.name, "get_current_function returned a different declaration")
 		local analysis = framework.analyze_handler(fn, proj, lang)
 		expect(type(analysis) == "table", "analyze_handler returned no result for " .. fn.name)
@@ -127,7 +144,7 @@ local function run_suite(opts)
 		end
 		expect(callback_done, "get_current_route timed out for " .. fn.name)
 		expect(current_err == nil, "current route lookup failed for " .. fn.name .. ": " .. tostring(current_err))
-		expect(type(current_routes) == "table", "get_current_route must callback with a route list")
+		current_routes = require_value(current_routes, "get_current_route must callback with a route list")
 		local current_has_route = false
 		for _, current in ipairs(current_routes) do
 			if route_key(current) == route_key(route) then

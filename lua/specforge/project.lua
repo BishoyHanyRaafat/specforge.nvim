@@ -61,15 +61,11 @@ function M.list_files(root, extension, excludes)
 		ignore_dirs[dir] = true
 	end
 	local function scan(dir)
-		local handle = vim.uv.fs_scandir(dir)
-		if not handle then
+		local ok, iterator = pcall(vim.fs.dir, dir)
+		if not ok or not iterator then
 			return
 		end
-		while true do
-			local name, entry_type = vim.uv.fs_scandir_next(handle)
-			if not name then
-				break
-			end
+		for name, entry_type in iterator do
 			if entry_type == "directory" then
 				if not ignore_dirs[name] then
 					scan(dir .. "/" .. name)

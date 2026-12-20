@@ -7,28 +7,18 @@ local M = {}
 ---List project files with an optional extension filter.
 ---@param root string Project root directory.
 ---@param extension? string Literal filename suffix such as `.go`.
+---@param opts? { excludes?: string[] }
 ---@return string[] files
 ---@return string|nil err
-function M.files(root, extension)
-	if type(root) ~= "string" or root == "" then
-		return {}, "Project root is empty"
-	end
-	local ok, files = pcall(project.list_files, root, extension)
-	if not ok then
-		return {}, "Unable to scan project: " .. tostring(files)
-	end
-	return files, nil
-end
-
 function M.files(root, extension, opts)
 	if type(root) ~= "string" or root == "" then
-		return nil, "project root must be a non-empty string"
+		return {}, "project root must be a non-empty string"
 	end
 	local ok, files = pcall(project.list_files, root, extension, opts and opts.excludes)
 	if not ok then
-		return nil, tostring(files)
+		return {}, tostring(files)
 	end
-	return files
+	return files, nil
 end
 
 ---@class SpecforgeCollectOptions<T>

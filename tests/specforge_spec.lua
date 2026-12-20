@@ -1,7 +1,12 @@
 local root = vim.fs.normalize(vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h:h")):gsub("/$", "")
 
 local fixture_root = root .. "/tests/fixtures/social_app"
+local axum_fixture_root = root .. "/tests/fixtures/axum_app"
 local lazy_path = vim.fn.stdpath("data") .. "/lazy"
+local rust_parser = lazy_path .. "/nvim-treesitter/parser/rust.so"
+if vim.fn.filereadable(rust_parser) == 1 and vim.treesitter.language.add then
+	pcall(vim.treesitter.language.add, "rust", { path = rust_parser })
+end
 vim.api.nvim_set_option_value(
 	"runtimepath",
 	table.concat({
@@ -20,8 +25,11 @@ local contracts = require("specforge.adapters.contracts")
 local config_mod = require("specforge.config")
 local project_mod = require("specforge.project")
 local go_adapter = require("specforge.adapters.languages.go")
+local rust_adapter = require("specforge.adapters.languages.rust")
 local gin_adapter = require("specforge.adapters.frameworks.gin")
+local axum_adapter = require("specforge.adapters.frameworks.axum")
 local swaggo = require("specforge.adapters.generators.swaggo")
+local utoipa = require("specforge.adapters.generators.utoipa")
 local discovery = require("specforge.core.discovery")
 local inference = require("specforge.core.inference")
 local validation = require("specforge.core.validation")
@@ -29,6 +37,25 @@ local engine = require("specforge.core.engine")
 local common = require("specforge.adapters.common")
 local assert_adapter_contract = dofile(root .. "/tests/adapter_contract.lua")
 local adapter_suite = dofile(root .. "/tests/adapter_suite.lua")
+local endpoint_picker = require("specforge.ui.picker")
+
+---@generic T
+---@param value T|nil
+---@return T
+local function require_value(value)
+	if value == nil then
+		error("Expected a value")
+	end
+	return value
+end
+
+local function open_file(path, mode)
+	local file, err = io.open(path, mode)
+	if not file then
+		error("Unable to open " .. path .. ": " .. tostring(err))
+	end
+	return file
+end
 
 specforge.setup({
 	ui = { confirm = false },
@@ -88,6 +115,19 @@ describe("Reusable adapter fixture suite", function()
 		assert.are.equal(3, result.checked_handlers)
 		assert.are.equal(3, #result.routes)
 	end)
+
+	it("runs against a Rust and Axum fixture", function()
+		local result = adapter_suite.run({
+			project_root = axum_fixture_root,
+			expected_types = { "NewUser", "User" },
+			expected_routes = {
+				{ method = "GET", path = "/users", handler_name = "list_users" },
+				{ method = "POST", path = "/users", handler_name = "create_user" },
+				{ method = "GET", path = "/api/health", handler_name = "health" },
+			},
+		})
+		assert.are.equal(3, result.checked_handlers)
+	end)
 end)
 
 describe("Health check", function()
@@ -97,15 +137,35 @@ describe("Health check", function()
 	end)
 end)
 
+describe("Endpoint picker", function()
+	it("shows an explicit empty state when no routes are discovered", function()
+		local preview = require("specforge.ui.preview")
+		local original = preview.show_text
+		local shown_title, shown_lines
+		rawset(preview, "show_text", function(title, lines)
+			shown_title, shown_lines = title, lines
+		end)
+
+		endpoint_picker.show_endpoints({}, {})
+		rawset(preview, "show_text", original)
+
+		assert.are.equal("Specforge Endpoints", shown_title)
+		assert.are.same({ "No endpoints found." }, shown_lines)
+	end)
+end)
+
 describe("Adapter Contracts", function()
 	it("validates required methods and fields on registration", function()
 		assert.has_error(function()
+			---@diagnostic disable-next-line: missing-fields
 			contracts.register_language({ name = "broken" })
 		end)
 		assert.has_error(function()
+			---@diagnostic disable-next-line: missing-fields
 			contracts.register_framework({ name = "broken_fw" })
 		end)
 		assert.has_error(function()
+			---@diagnostic disable-next-line: missing-fields
 			contracts.register_generator({ name = "broken_gen", languages = { "go" } })
 		end)
 	end)
@@ -140,13 +200,14 @@ describe("Adapter Contracts", function()
 
 	it("rejects project discovery when a framework omits that capability", function()
 		local proj = project_mod.detect(fixture_root)
+		---@diagnostic disable-next-line: missing-fields
 		local endpoints, err = discovery.discover_all(proj, go_adapter, {
 			name = "current_only",
 			capabilities = { current_route = true, route_discovery = false },
 		}, swaggo)
 		assert.is_nil(endpoints)
-		assert.is_not_nil(err)
-		assert(err:find("does not support project route discovery", 1, true) ~= nil)
+		local message = require_value(err)
+		assert(message:find("does not support project route discovery", 1, true) ~= nil)
 	end)
 end)
 
@@ -164,7 +225,7 @@ describe("Config & Project Detection", function()
 		local tmpdir = vim.fn.tempname()
 		vim.fn.mkdir(tmpdir, "p")
 		local json_path = tmpdir .. "/.specforge.json"
-		local fh = io.open(json_path, "w")
+		local fh = open_file(json_path, "w")
 		fh:write('{"language":"go","framework":"gin","defaults":{"accept":"json"}}')
 		fh:close()
 
@@ -178,7 +239,7 @@ describe("Config & Project Detection", function()
 		local tmpdir = vim.fn.tempname()
 		vim.fn.mkdir(tmpdir, "p")
 		local lua_path = tmpdir .. "/.specforge.lua"
-		local fh = io.open(lua_path, "w")
+		local fh = open_file(lua_path, "w")
 		fh:write('return { framework = "unsafe" }')
 		fh:close()
 		local cfg, src = config_mod.resolve(tmpdir)
@@ -190,21 +251,20 @@ describe("Config & Project Detection", function()
 	it("returns a useful error for malformed JSON config", function()
 		local tmpdir = vim.fn.tempname()
 		vim.fn.mkdir(tmpdir, "p")
-		local fh = io.open(tmpdir .. "/.specforge.json", "w")
+		local fh = open_file(tmpdir .. "/.specforge.json", "w")
 		fh:write("{ invalid json")
 		fh:close()
 		local _, source, err = config_mod.resolve(tmpdir)
 		assert.is_nil(source)
-		assert.is_not_nil(err)
-		assert(err:find("Failed to parse", 1, true) ~= nil)
+		local message = require_value(err)
+		assert(message:find("Failed to parse", 1, true) ~= nil)
 		vim.fn.delete(tmpdir, "rf")
 	end)
 end)
 
 describe("Common adapter API", function()
 	it("provides source, Tree-sitter, and token helpers through namespaces", function()
-		local source, err = common.source.open_source(fixture_root .. "/handlers/post.go")
-		assert.is_not_nil(source, err)
+		local source = require_value(common.source.open_source(fixture_root .. "/handlers/post.go"))
 		local root_node, parse_err = common.ts.parse(source, "go")
 		assert.is_not_nil(root_node, parse_err)
 		assert.are.same({ '"/posts"', "AuthRequired" }, common.text.split_args('"/posts", AuthRequired'))
@@ -234,8 +294,7 @@ describe("Common adapter API", function()
 			root .. "/lua/specforge/adapters/generators/swaggo/validate.lua",
 		}
 		for _, path in ipairs(paths) do
-			local file = io.open(path, "r")
-			assert.is_not_nil(file, path)
+			local file = open_file(path, "r")
 			local source_text = file:read("*a")
 			file:close()
 			assert.is_nil(source_text:find(":match(", 1, true), path .. " uses Lua pattern matching")
@@ -279,6 +338,36 @@ describe("Go Language Adapter & Parser", function()
 	end)
 end)
 
+describe("Rust Language and Axum Framework", function()
+	it("parses Rust handlers and infers Axum JSON extractors and responses", function()
+		local functions = rust_adapter.list_functions(axum_fixture_root)
+		local by_name = {}
+		for _, fn in ipairs(functions) do
+			by_name[fn.name] = fn
+		end
+		assert.is_not_nil(by_name.create_user)
+		assert.are.equal("payload", by_name.create_user.params[1].name)
+		assert.are.equal("Json<NewUser>", by_name.create_user.params[1].type)
+		assert.are.equal("Json<User>", by_name.create_user.returns[1])
+
+		local proj = project_mod.detect(axum_fixture_root)
+		local analysis = axum_adapter.analyze_handler(by_name.create_user, proj, rust_adapter)
+		assert.is_true(analysis.is_handler)
+		assert.are.equal("NewUser", analysis.request_body.type_name)
+		assert.are.equal("application/json", analysis.request_body.content_type)
+		assert.are.equal("User", analysis.responses[1].type_name)
+		local request_type = require_value(rust_adapter.get_type_info(proj.root, "NewUser", by_name.create_user.file))
+		assert.are.equal("name", request_type.fields[1].name)
+		assert.are.equal("String", request_type.fields[1].type)
+	end)
+
+	it("registers the Axum and utoipa adapter contracts", function()
+		assert_adapter_contract("language", rust_adapter)
+		assert_adapter_contract("framework", axum_adapter)
+		assert_adapter_contract("generator", utoipa)
+	end)
+end)
+
 describe("Gin Framework Adapter", function()
 	it("returns current routes through the callback and falls back without LSP", function()
 		local proj = project_mod.detect(fixture_root)
@@ -289,9 +378,43 @@ describe("Gin Framework Adapter", function()
 		end)
 		assert.is_true(called)
 		assert.is_nil(err)
+		routes = require_value(routes)
 		assert.is_true(#routes > 0)
 		assert.are.equal("CreatePost", routes[1].handler_name)
 		local source_buf = vim.fn.bufnr(fns[2].file)
+		if source_buf > 0 and vim.api.nvim_buf_is_valid(source_buf) then
+			vim.api.nvim_buf_delete(source_buf, { force = true })
+		end
+	end)
+
+	it("uses LSP references to scope its asynchronous route scan", function()
+		local proj = project_mod.detect(fixture_root)
+		local fn
+		for _, item in ipairs(go_adapter.list_functions(fixture_root)) do
+			if item.name == "CreatePost" then
+				fn = item
+				break
+			end
+		end
+		fn = require_value(fn)
+
+		local original = common.lsp.find_references
+		rawset(common.lsp, "find_references", function(_, callback)
+			callback({ { file = fixture_root .. "/router/router.go", line = 20 } })
+			return 1
+		end)
+		local called, routes, err = false, nil, nil
+		gin_adapter.get_current_route(fn, proj, common, function(found, lookup_err)
+			called, routes, err = true, found, lookup_err
+		end)
+		rawset(common.lsp, "find_references", original)
+
+		assert.is_true(called)
+		assert.is_nil(err)
+		routes = require_value(routes)
+		assert.are.equal(1, #routes)
+		assert.are.equal("/api/v1/posts", routes[1].path)
+		local source_buf = vim.fn.bufnr(fn.file)
 		if source_buf > 0 and vim.api.nvim_buf_is_valid(source_buf) then
 			vim.api.nvim_buf_delete(source_buf, { force = true })
 		end
@@ -353,7 +476,7 @@ end)
 
 describe("Swaggo Generator, Update & Validation", function()
 	it("parses annotation fields, multiline descriptions, and custom tags", function()
-		local parsed = swaggo.parse_existing({
+		local parsed = require_value(swaggo.parse_existing({
 			"// GetPost godoc",
 			"// @Description Read a post",
 			"// Keep the full response envelope.",
@@ -362,7 +485,7 @@ describe("Swaggo Generator, Update & Validation", function()
 			'// @Success 200 {object} PostResponse "Post details"',
 			"// @Router /posts/{id} [GET]",
 			"// @x-audit custom",
-		})
+		}))
 		assert.are.equal("Read a post\nKeep the full response envelope.", parsed.description)
 		assert.are.same({ "Posts", "Moderation" }, parsed.tags)
 		assert.are.equal("Post identifier", parsed.parameters[1].description)
@@ -503,11 +626,11 @@ describe("End-to-End Engine Buffer Flow", function()
 
 		local original = gin_adapter.get_current_route
 		local pending
-		gin_adapter.get_current_route = function(_, _, _, callback)
+		rawset(gin_adapter, "get_current_route", function(_, _, _, callback)
 			pending = callback
-		end
+		end)
 		local ok, result = pcall(engine.generate_current, { bufnr = buf, confirm = false })
-		gin_adapter.get_current_route = original
+		rawset(gin_adapter, "get_current_route", original)
 		assert.is_true(ok, result)
 		assert.is_nil(result)
 		assert.is_not_nil(pending)
@@ -536,14 +659,13 @@ describe("End-to-End Engine Buffer Flow", function()
 				break
 			end
 		end
-		assert.is_not_nil(create_line)
+		create_line = require_value(create_line)
 		vim.api.nvim_win_set_cursor(0, { create_line, 0 })
 
-		local res = engine.generate_current({
+		local res = require_value(engine.generate_current({
 			bufnr = buf,
 			confirm = false,
-		})
-		assert.is_not_nil(res)
+		}))
 		assert.is_true(res.applied)
 
 		local new_lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
@@ -568,13 +690,12 @@ describe("End-to-End Engine Buffer Flow", function()
 				break
 			end
 		end
-		assert.is_not_nil(delete_line)
-		local upd = engine.update_current({
+		delete_line = require_value(delete_line)
+		local upd = require_value(engine.update_current({
 			bufnr = buf,
 			line = delete_line,
 			confirm = false,
-		})
-		assert.is_not_nil(upd)
+		}))
 		assert.is_true(upd.applied)
 
 		local updated_buf_lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)

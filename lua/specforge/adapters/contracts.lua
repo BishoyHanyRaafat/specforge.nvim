@@ -14,11 +14,6 @@ local M = {}
 ---@field existing_doc_end? integer
 ---@field existing_doc_lines? string[]
 
----@class SpecforgeLanguageSource
----@field file string
----@field lines string[]
----@field ts_source integer|string  -- bufnr or full text, as accepted by vim.treesitter
-
 ---@class SpecforgeTypeField
 ---@field name string
 ---@field type string
