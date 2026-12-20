@@ -1,0 +1,3 @@
+[submodule ".agents/skills/neovim-lua-plugin"]
+	path = .agents/skills/neovim-lua-plugin
+	url = https://github.com/speniti/neovim-lua-plugin.git

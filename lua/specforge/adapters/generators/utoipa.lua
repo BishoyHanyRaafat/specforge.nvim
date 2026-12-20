@@ -60,7 +60,7 @@ function M.parse_existing(lines)
 			collecting = true
 		end
 		if collecting then
-			attribute = (attribute or "") .. text.trim(line)
+			attribute = (attribute or "") .. " " .. text.trim(line)
 			if line:find(")]", 1, true) then
 				break
 			end
@@ -70,7 +70,8 @@ function M.parse_existing(lines)
 		return nil
 	end
 	local path_open = attribute:find("path(", 1, true)
-	local method = path_open and text.first_token(attribute:sub(path_open + 5))
+	local method_token = path_open and text.first_token(attribute:sub(path_open + 5))
+	local method = method_token and text.split(method_token, ",")[1]
 	local path = quoted_field(attribute, "path")
 	if not method or not path then
 		return nil

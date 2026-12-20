@@ -66,3 +66,5 @@ Run `:checkhealth specforge` to check adapter registration, Tree-sitter parsers,
 ## Tests
 
 Run the headless suite and see the fixture-based adapter checks in [docs/testing.md](docs/testing.md).
+
+For adapter contracts, registration, fixture setup, and how to run new adapter tests, see [docs/adding-adapters.md](docs/adding-adapters.md).
