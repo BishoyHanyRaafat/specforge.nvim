@@ -37,40 +37,13 @@ Remove the Telescope dependency if you prefer the built-in NUI picker. Install t
 
 ## Configure a project
 
-Create `.specforge.json` in your project root. Choose the adapters that match your project.
+Create `.specforge.json` in your project root and choose the adapters for your stack. The [project configuration reference](docs/configuration.md) documents every supported field, value, default, tag matching, and endpoint override.
 
-Go, Gin, and Swaggo:
+Minimal Go config: `{"language":"go","framework":"gin","generator":"swaggo"}`.
 
-```json
-{
-  "language": "go",
-  "framework": "gin",
-  "generator": "swaggo",
-  "defaults": {
-    "accept": "json",
-    "produce": "json",
-    "errors": [
-      { "code": 400, "type": "common.ErrorResponse" },
-      { "code": 500, "type": "common.ErrorResponse" }
-    ]
-  },
-  "tags": {
-    "Posts": "Post management"
-  }
-}
-```
+Minimal Rust config: `{"language":"rust","framework":"axum","generator":"utoipa"}`.
 
-Rust, Axum, and utoipa:
-
-```json
-{
-  "language": "rust",
-  "framework": "axum",
-  "generator": "utoipa"
-}
-```
-
-User options passed to `setup()` are merged with the project configuration. Project configuration is JSON data and is not executed.
+Project options override matching values passed to `setup()`. Project configuration is JSON data and is not executed.
 
 ## Use Specforge
 
@@ -92,15 +65,4 @@ Run `:checkhealth specforge` to check adapter registration, Tree-sitter parsers,
 
 ## Tests
 
-Run the headless suite from the repository root:
-
-```sh
-nvim --headless --clean -n -u tests/minimal_init.lua \
-  -c "lua run_specforge_tests('tests/specforge_spec.lua')" -c "qa!"
-```
-
-Adapter developers can use `tests/adapter_contract.lua` for contract checks and `tests/adapter_suite.lua` to run a fixture-backed check against a project with `.specforge.json`. The suite checks route discovery, current-route lookup, handler analysis, optional type resolution, and generator round-tripping.
-
-## Architecture
-
-Language adapters parse declarations, framework adapters interpret routes and handlers, and generator adapters read and write documentation formats. Shared source, Tree-sitter, LSP, text, and project services live under `lua/specforge/adapters/common/`. See [docs/architecture.md](docs/architecture.md) for adapter contracts and [docs/refactor-outstanding.md](docs/refactor-outstanding.md) for known parser limitations.
+Run the headless suite and see the fixture-based adapter checks in [docs/testing.md](docs/testing.md).
