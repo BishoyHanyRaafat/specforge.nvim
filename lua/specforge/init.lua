@@ -13,8 +13,11 @@ function M.ensure_adapters()
 	end
 	adapters_loaded = true
 	contracts.register_language(require("specforge.adapters.languages.go"))
+	contracts.register_language(require("specforge.adapters.languages.rust"))
 	contracts.register_framework(require("specforge.adapters.frameworks.gin"))
+	contracts.register_framework(require("specforge.adapters.frameworks.axum"))
 	contracts.register_generator(require("specforge.adapters.generators.swaggo"))
+	contracts.register_generator(require("specforge.adapters.generators.utoipa"))
 end
 
 ---@param opts? table

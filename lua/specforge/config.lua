@@ -47,7 +47,7 @@ local DEFAULTS = {
 		discover = "<leader>sd",
 	},
 	--TODO: project markers should in the language instead
-	project_root_markers = { ".specforge.json", "go.mod", ".git" },
+	project_root_markers = { ".specforge.json", "go.mod", "Cargo.toml", ".git" },
 }
 
 ---@type SpecforgeConfig

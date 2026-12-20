@@ -7,12 +7,13 @@ local M = {}
 
 ---@class SpecforgeParserSpec
 ---@field kinds table<string, boolean>
+---@field recursive? boolean Walk nested declaration containers such as Rust modules.
 ---@field pkg? fun(root: TSNode, src: SpecforgeLanguageSource): string|nil
----@field build fun(node: TSNode, src: SpecforgeLanguageSource, pkg: string|nil): table|table[]|nil
+---@field build fun(node: TSNode, src: SpecforgeLanguageSource, pkg: string|nil, emit: fun(item: table)): table|table[]|nil
 
 ---@class SpecforgeLanguageOptions
 ---@field ext string
----@field is_test fun(path: string): boolean
+---@field is_test fun(path: string, project_root?: string): boolean
 ---@field parse fun(src: SpecforgeLanguageSource): SpecforgeFunctionInfo[]|nil
 
 ---@param lang string
@@ -29,7 +30,7 @@ function M.make_parser(lang, spec)
 		local pkg = spec.pkg and spec.pkg(root, src) or nil
 		local results = {}
 
-		for node in root:iter_children() do
+		local function visit(node)
 			if spec.kinds[node:type()] then
 				local emitted = {}
 				local function emit(item)
@@ -51,6 +52,14 @@ function M.make_parser(lang, spec)
 					end
 				end
 			end
+			if spec.recursive then
+				for child in node:iter_children() do
+					visit(child)
+				end
+			end
+		end
+		for node in root:iter_children() do
+			visit(node)
 		end
 
 		return results
@@ -137,7 +146,7 @@ function M.list_functions(project_root, opts, language_opts)
 		ext = language_opts.ext,
 
 		skip_file = function(path)
-			return not include_tests and language_opts.is_test(path)
+			return not include_tests and language_opts.is_test(path, project_root)
 		end,
 
 		parse = language_opts.parse,

@@ -112,17 +112,8 @@ function M.check()
 	report_adapter_group("framework", adapters.frameworks, contracts)
 	report_adapter_group("generator", adapters.generators, contracts)
 
-	local language_names = {}
-	for _, name in ipairs(adapters.languages) do
-		local adapter = contracts.get_language(name)
-		if adapter and adapter.name == "go" then
-			language_names[#language_names + 1] = name
-		end
-	end
-	if #language_names > 0 then
-		vim.health.start("Tree-sitter")
-		check_treesitter(language_names)
-	end
+	vim.health.start("Tree-sitter")
+	check_treesitter(adapters.languages)
 
 	vim.health.start("Project configuration")
 	local config_ok, config_err = pcall(check_config)
@@ -135,7 +126,7 @@ function M.check()
 	if #clients > 0 then
 		vim.health.ok("gopls is attached; Gin current-route lookup can use LSP references")
 	else
-		vim.health.info("gopls is not attached; local Gin route scanning remains available")
+		vim.health.info("gopls is not attached; local framework route scanning remains available")
 	end
 end
 

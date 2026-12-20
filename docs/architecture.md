@@ -1,6 +1,6 @@
 # Specforge Architecture
 
-Specforge separates plugin orchestration from language, framework, and documentation-format behavior. The initial supported stack is Go, Gin, and Swaggo.
+Specforge separates plugin orchestration from language, framework, and documentation-format behavior. Supported stacks are Go, Gin, and Swaggo, and Rust, Axum, and utoipa.
 
 ## Adapter contracts
 
@@ -14,7 +14,7 @@ A framework adapter declares `name`, `language`, `supports(ctx, project)`, `capa
 
 `capabilities.current_route` is required and true. `get_current_route` calls back with zero or more route records and an optional error. `capabilities.route_discovery` is a boolean and must agree with the presence of `discover_routes(project, common, lang_adapter)`. Project discovery returns an unsupported-capability error when that capability is absent.
 
-Gin uses LSP references for current-route lookup when gopls is available. It falls back to local Tree-sitter-backed project scanning when LSP is unavailable. Both paths return the same route record shape.
+Gin uses LSP references for current-route lookup when gopls is available. It falls back to local Tree-sitter-backed project scanning when LSP is unavailable. Axum uses local Tree-sitter route scanning. Both return the same route record shape.
 
 ### Generator adapters
 
@@ -33,7 +33,9 @@ A generator declares `name`, non-empty `languages` and `frameworks` arrays, and 
 - `project`: generic file traversal and project type resolution.
 - `adapter`: shared language-adapter mechanics without language-specific interpretation.
 
-The common layer handles mechanics. Go and Gin adapters decide what syntax means.
+The common layer handles source access, Tree-sitter traversal primitives, project file collection, type lookup, and text tokens. Go and Rust adapters interpret language declarations; Gin and Axum adapters interpret framework routes and handlers.
+
+Rust projects need an installed Tree-sitter Rust parser. The Axum adapter recognizes router `.route()` registrations, chained method handlers, and nested `.nest()` routers. The utoipa generator writes `#[utoipa::path]` attributes.
 
 ## Engine flow
 

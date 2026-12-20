@@ -1,0 +1,9 @@
+{
+  "language": "rust",
+  "framework": "axum",
+  "generator": "utoipa",
+  "defaults": {
+    "accept": "json",
+    "produce": "json"
+  }
+}

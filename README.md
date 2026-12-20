@@ -1,58 +1,45 @@
 # specforge.nvim
 
-Framework-aware API documentation assistant for Neovim. `specforge.nvim` analyzes your source code, discovers route registrations and request/response types, merges project-level conventions, previews inferred metadata, and keeps documentation synchronized as your handlers evolve.
+Specforge helps keep API documentation in sync with your handlers. It finds routes, infers request and response details, lets you review generated documentation, and checks existing docs for stale information.
 
-**Initial stack:** Go + Gin + Swaggo.
+## Requirements
 
-## Architecture
+- Neovim 0.10 or newer.
+- [`nui.nvim`](https://github.com/MunifTanjim/nui.nvim), used for previews, field editing, and the endpoint picker.
+- The Tree-sitter parser for the language in your project.
+- A supported project stack:
+  - Go with Gin and Swaggo.
+  - Rust with Axum and utoipa.
+- Optional: [`telescope.nvim`](https://github.com/nvim-telescope/telescope.nvim). When installed, Specforge uses it for searchable endpoint selection. Without Telescope, the picker uses NUI.
 
-`specforge.nvim` separates responsibilities into three independent adapter layers orchestrated by a normalized core engine:
+## Installation
 
-- **Core Engine** (`lua/specforge/core/`):
-  - `endpoint.lua`: Normalized `Endpoint` model with `InferredValue<T>` provenance (`user`, `existing_doc`, `config`, `lsp`, `framework`, `ast`, `unknown`) and confidence scores.
-  - `discovery.lua`: Matches discovered routes to handler declarations.
-  - `inference.lua`: Merges AST/framework facts, project defaults, per-endpoint overrides, and existing documentation.
-  - `validation.lua` & `synchronization.lua`: Validates docs against source code/types and updates buffers without clobbering manual prose.
-- **Adapters** (`lua/specforge/adapters/`):
-  - `contracts.lua`: Runtime-checked contracts for Language, Framework, and Generator adapters.
-  - `languages/go.lua`: Tree-sitter-based Go function and type extraction.
-  - `frameworks/gin.lua`: Gin route discovery (nested `Group`, `Use`, `Handle`, helper registration calls) and handler analysis (`ShouldBindJSON`, `ShouldBindQuery`, `ShouldBindUri`, `c.Param`, `c.Query`, `c.JSON`, `c.Status`, configured `response_helpers`).
-  - `generators/swaggo.lua`: Thin adapter entry point for focused Swaggo parsing, rendering, and validation modules.
-
-See [docs/architecture.md](docs/architecture.md) for the complete data model and adapter contracts.
-
-## Installation (lazy.nvim)
+With lazy.nvim:
 
 ```lua
 {
   "your-org/specforge.nvim",
-  ft = { "go" },
+  ft = { "go", "rust" },
+  dependencies = {
+    "MunifTanjim/nui.nvim",
+    -- Optional searchable picker:
+    "nvim-telescope/telescope.nvim",
+  },
   config = function()
     require("specforge").setup({
-      keymaps = {
-        enabled = true,
-      },
+      keymaps = { enabled = true },
     })
   end,
 }
 ```
 
-## Commands
+Remove the Telescope dependency if you prefer the built-in NUI picker. Install the Go or Rust Tree-sitter parser through your parser manager. Rust projects also need the `axum` and `utoipa` crates in their Cargo project.
 
-| Command             | Description                                                    |
-| ------------------- | -------------------------------------------------------------- |
-| `:SpecforgeGenerate` | Infer metadata, preview, and insert docs for current handler   |
-| `:SpecforgeUpdate`   | Sync existing docs with code changes without losing manual text |
-| `:SpecforgeValidate` | Check current handler docs for stale routes or invalid types   |
-| `:SpecforgeDiscover` | Discover and list all endpoints in the project                 |
-| `:SpecforgeConfig`   | Inspect resolved configuration and project root                |
+## Configure a project
 
-Run `:checkhealth specforge` to inspect Neovim compatibility, adapter contracts, Tree-sitter availability, project JSON configuration, and optional gopls status.
+Create `.specforge.json` in your project root. Choose the adapters that match your project.
 
-
-## Project Configuration (`.specforge.json`)
-
-Place a non-executable `.specforge.json` file in your project root:
+Go, Gin, and Swaggo:
 
 ```json
 {
@@ -64,42 +51,56 @@ Place a non-executable `.specforge.json` file in your project root:
     "produce": "json",
     "errors": [
       { "code": 400, "type": "common.ErrorResponse" },
-      { "code": 401, "type": "common.ErrorResponse" },
       { "code": 500, "type": "common.ErrorResponse" }
-    ],
-    "response_helpers": {
-      "common.BadRequest": { "code": 400, "type": "common.ErrorResponse" }
-    }
+    ]
   },
   "tags": {
-    "Posts": "Post management",
-    "Users": "User management"
+    "Posts": "Post management"
   }
 }
 ```
 
-## Running Tests
+Rust, Axum, and utoipa:
+
+```json
+{
+  "language": "rust",
+  "framework": "axum",
+  "generator": "utoipa"
+}
+```
+
+User options passed to `setup()` are merged with the project configuration. Project configuration is JSON data and is not executed.
+
+## Use Specforge
+
+Put the cursor inside a handler, then run one of these commands:
+
+| Command | What it does |
+| --- | --- |
+| `:SpecforgeGenerate` | Infer endpoint details, preview the generated docs, and apply them after confirmation. |
+| `:SpecforgeUpdate` | Refresh generated docs while preserving manual prose where supported. |
+| `:SpecforgeValidate` | Check docs for stale route details and unresolved types. |
+| `:SpecforgeDiscover` | Open a searchable list of project endpoints; select one to jump to its handler. |
+| `:SpecforgeConfig` | Show the resolved project configuration. |
+
+To edit inferred values in the preview, press `e`, choose a field, and enter its value. Press `y` or Enter to apply, or `q` to close. In the endpoint picker, use the Telescope search prompt when Telescope is installed; the NUI picker supports `j`/`k`, arrow keys, Enter, and `q`/Escape.
+
+The default keymaps are disabled. Enable them with `keymaps.enabled = true`; the defaults are `<leader>sg` (generate), `<leader>su` (update), `<leader>sv` (validate), and `<leader>sd` (discover). Override these under `keymaps` in `setup()` if needed.
+
+Run `:checkhealth specforge` to check adapter registration, Tree-sitter parsers, project configuration, and optional gopls status.
+
+## Tests
+
+Run the headless suite from the repository root:
 
 ```sh
-nvim --headless --clean -n -u tests/minimal_init.lua -c "lua run_specforge_tests('tests/specforge_spec.lua')" -c "qa!"
+nvim --headless --clean -n -u tests/minimal_init.lua \
+  -c "lua run_specforge_tests('tests/specforge_spec.lua')" -c "qa!"
 ```
 
-## Testing an Adapter Fixture
+Adapter developers can use `tests/adapter_contract.lua` for contract checks and `tests/adapter_suite.lua` to run a fixture-backed check against a project with `.specforge.json`. The suite checks route discovery, current-route lookup, handler analysis, optional type resolution, and generator round-tripping.
 
-Adapter authors can use `tests/adapter_contract.lua` to check a single declaration and `tests/adapter_suite.lua` for a fixture-backed integration check. The fixture root must contain `.specforge.json` selecting registered adapters.
+## Architecture
 
-```lua
-local adapter_suite = dofile("tests/adapter_suite.lua")
-
-local result = adapter_suite.run({
-  project_root = "tests/fixtures/my_api",
-  expected_routes = {
-    { method = "GET", path = "/health", handler_name = "Health" },
-  },
-  expected_types = { "HealthResponse" },
-})
-
-assert(result.checked_handlers == 1)
-```
-
-The suite checks adapter compatibility, route discovery, current-route callbacks, handler analysis, type lookup when requested, and generator round-tripping. It waits for asynchronous route lookup up to `timeout_ms` (5 seconds by default) and closes buffers it opened.
+Language adapters parse declarations, framework adapters interpret routes and handlers, and generator adapters read and write documentation formats. Shared source, Tree-sitter, LSP, text, and project services live under `lua/specforge/adapters/common/`. See [docs/architecture.md](docs/architecture.md) for adapter contracts and [docs/refactor-outstanding.md](docs/refactor-outstanding.md) for known parser limitations.
