@@ -42,6 +42,17 @@ Create `.specforge.json` in your project root and choose the adapters for your s
 
 Project options override matching values passed to `setup()`. Project configuration is JSON data and is not executed.
 
+## How inference works
+
+Specforge reads source code; it does not run your application. It combines handler syntax, framework route registrations, and project configuration to build an endpoint:
+
+1. The language adapter uses Tree-sitter to locate the handler and read its signature, body, and relevant type definitions.
+2. The framework adapter finds the route registered for that handler and analyzes supported request bindings, parameters, response calls, and middleware. LSP references can help locate route registrations; local project scanning remains available without LSP.
+3. Specforge combines those findings with `.specforge.json` defaults, tag mappings, and endpoint overrides. During updates, it also reads existing generated docs so supported manual descriptions can be preserved.
+4. The selected generator turns the endpoint data into documentation for review in the preview before changes are applied.
+
+Inference depends on syntax recognized by the selected adapters. Specforge cannot infer behavior hidden inside arbitrary application helpers because it does not execute application code; configure shared responses under `defaults.errors` or set them per endpoint when needed.
+
 ## Use Specforge
 
 Put the cursor inside a handler, then run one of these commands:

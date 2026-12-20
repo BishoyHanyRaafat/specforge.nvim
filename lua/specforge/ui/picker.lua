@@ -11,11 +11,12 @@ local function endpoint_label(item)
 end
 
 local function jump_to_endpoint(item)
-	if type(item.file) ~= "string" or item.file == "" then
+	local file = item.metadata and item.metadata.file
+	if type(file) ~= "string" or file == "" then
 		vim.notify("specforge: Selected endpoint has no source file", vim.log.levels.WARN)
 		return
 	end
-	local ok, err = pcall(vim.cmd.edit, vim.fn.fnameescape(item.file))
+	local ok, err = pcall(vim.cmd.edit, vim.fn.fnameescape(file))
 	if not ok then
 		vim.notify("specforge: Unable to open handler: " .. tostring(err), vim.log.levels.WARN)
 		return
