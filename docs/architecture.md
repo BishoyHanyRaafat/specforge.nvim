@@ -1,146 +1,46 @@
-# specforge.nvim — Core Data Model & Adapter Contracts
+# Specforge Architecture
 
-This document defines the foundational abstractions for `specforge.nvim`:
+Specforge separates plugin orchestration from language, framework, and documentation-format behavior. The initial supported stack is Go, Gin, and Swaggo.
 
-1. **Normalized `Endpoint` Data Model** (`lua/specforge/core/endpoint.lua`)
-2. **Layered Adapter Contracts** (`lua/specforge/adapters/contracts.lua`)
+## Adapter contracts
 
-The core engine operates exclusively on these contracts and never hardcodes language, framework, or documentation format specifics.
+### Language adapters
 
----
+A language adapter declares `name`, `supports(ctx)`, `get_current_function(ctx)`, `list_functions(project_root, opts?)`, and `get_type_info(project_root, type_name, context_file?)`. It owns language syntax interpretation and uses the shared Tree-sitter and source services for mechanics.
 
-## 1. Provenance & Confidence (`InferredValue<T>`)
+### Framework adapters
 
-Every non-structural field that can be inferred or overridden carries provenance and confidence:
+A framework adapter declares `name`, `language`, `supports(ctx, project)`, `capabilities`, `get_current_route(fn_info, project, common, callback)`, and `analyze_handler(fn_info, project, lang_adapter)`.
 
-```lua
----@alias SpecforgeSource
----| "user"          # Explicitly entered or confirmed by user
----| "existing_doc"  # Parsed from existing documentation comments
----| "config"        # Project or user configuration defaults/overrides
----| "lsp"           # Resolved via LSP semantic analysis
----| "framework"     # Inferred from framework conventions (routes, middleware, helpers)
----| "ast"           # Extracted from syntax/AST analysis
----| "unknown"       # Not yet resolved
+`capabilities.current_route` is required and true. `get_current_route` calls back with zero or more route records and an optional error. `capabilities.route_discovery` is a boolean and must agree with the presence of `discover_routes(project, common, lang_adapter)`. Project discovery returns an unsupported-capability error when that capability is absent.
 
----@class SpecforgeInferredValue
----@field value any|nil
----@field source SpecforgeSource
----@field confidence number  # 0.0 .. 1.0
----@field reason? string
-```
+Gin uses LSP references for current-route lookup when gopls is available. It falls back to local Tree-sitter-backed project scanning when LSP is unavailable. Both paths return the same route record shape.
 
-### Merge Precedence
+### Generator adapters
 
-When combining two values for the same field:
-1. Non-`unknown` values always beat `unknown` (`value == nil`).
-2. Source priority breaks ties and overrides lower-priority guesses:
-   `user` (6) > `existing_doc` (5) > `config` (4) > `lsp` (3) > `framework` (2) > `ast` (1) > `unknown` (0).
-   Exception: when synchronizing (`update`), fresh `framework`/`ast`/`lsp` values for structural route/binding facts (such as HTTP method, route path, and path parameters) take precedence over stale `existing_doc` values.
+A generator declares `name`, non-empty `languages` and `frameworks` arrays, and `parse_existing`, `generate`, `update`, and `validate` methods. Every declared framework must use a language in the generator's language list.
 
----
+`contracts.validate(kind, adapter)` checks adapter declarations before registration. `tests/adapter_contract.lua` is a reusable assertion helper for adapter authors.
 
-## 2. Normalized `Endpoint` Model
+## Common services
 
-```lua
----@class SpecforgeParameter
----@field name string
----@field location "path"|"query"|"header"|"cookie"|"formData"
----@field type string
----@field required boolean
----@field description? string
----@field default? string
----@field source SpecforgeSource
----@field confidence number
+`require("specforge.adapters.common")` exposes:
 
----@class SpecforgeRequestBody
----@field type_name string
----@field content_type string
----@field required boolean
----@field description? string
----@field binding_kind? string  # e.g. "json", "query", "uri", "form"
+- `source`: loaded-buffer and file-backed source access.
+- `ts`: Tree-sitter parse and node helpers. Parse returns `root, nil` or `nil, error`.
+- `lsp`: optional requests with callback errors for unavailable clients and failed requests.
+- `text`: literal token and argument-list helpers.
+- `project`: generic file traversal and project type resolution.
+- `adapter`: shared language-adapter mechanics without language-specific interpretation.
 
----@class SpecforgeResponse
----@field status_code integer
----@field type_name? string
----@field kind "object"|"array"|"string"|"empty"
----@field description? string
----@field source SpecforgeSource
----@field confidence number
+The common layer handles mechanics. Go and Gin adapters decide what syntax means.
 
----@class SpecforgeSecurityRequirement
----@field name string
----@field scopes? string[]
----@field source SpecforgeSource
----@field confidence number
+## Engine flow
 
----@class SpecforgeEndpointMetadata
----@field language string
----@field framework string
----@field generator string
----@field handler string
----@field receiver? string
----@field package? string
----@field file string
----@field start_line integer
----@field end_line integer
----@field route_file? string
----@field route_line? integer
----@field middlewares? string[]
+Generate, update, and validate ask the framework for current routes through its callback. Adapter lookup, inference, rendering, and buffer application failures are surfaced to the user. Operations check that the target buffer still exists and has not changed before consuming an asynchronous result or applying edits.
 
----@class SpecforgeEndpoint
----@field id string
----@field name SpecforgeInferredValue       # value: string
----@field method SpecforgeInferredValue     # value: string (uppercase HTTP method)
----@field path SpecforgeInferredValue       # value: string (canonical /posts/{id})
----@field raw_path? string                  # framework route syntax (e.g. /posts/:id)
----@field summary SpecforgeInferredValue    # value: string
----@field description SpecforgeInferredValue # value: string
----@field tags SpecforgeInferredValue       # value: string[]
----@field accept SpecforgeInferredValue     # value: string[]
----@field produce SpecforgeInferredValue    # value: string[]
----@field parameters SpecforgeParameter[]
----@field request_body SpecforgeInferredValue # value: SpecforgeRequestBody|nil
----@field responses SpecforgeResponse[]
----@field security SpecforgeSecurityRequirement[]
----@field existing_doc? table
----@field metadata SpecforgeEndpointMetadata
-```
+Project discovery is separate and uses the optional `route_discovery` capability. It does not require an LSP client.
 
----
+## Configuration
 
-## 3. Adapter Contracts
-
-### A. Language Adapter (`LanguageAdapter`)
-
-Responsible for syntax/semantic extraction in a single programming language.
-
-Required members:
-- `name: string` (e.g. `"go"`)
-- `supports(ctx) -> boolean`: returns true if this adapter handles the buffer/project.
-- `get_current_function(ctx) -> FunctionInfo|nil`: finds the enclosing function/method at cursor.
-- `list_functions(project_root, opts?) -> FunctionInfo[]`: enumerates functions/methods in the project.
-- `get_type_info(project_root, type_name, context_file?) -> TypeInfo|nil`: resolves struct/type definition.
-
-### B. Framework Adapter (`FrameworkAdapter`)
-
-Responsible for framework-specific routing, binding, middleware, and response conventions.
-
-Required members:
-- `name: string` (e.g. `"gin"`)
-- `language: string` (e.g. `"go"`)
-- `supports(ctx, project) -> boolean`: returns true if the project/buffer uses this framework.
-- `discover_routes(project, lang_adapter) -> RouteInfo[]`: discovers all route registrations in the project.
-- `analyze_handler(fn_info, project, lang_adapter) -> HandlerAnalysis`: extracts parameters, request body, responses, security, and tags from a handler.
-
-### C. Generator Adapter (`GeneratorAdapter`)
-
-Responsible for formatting, parsing, updating, and format-level validating documentation output.
-
-Required members:
-- `name: string` (e.g. `"swaggo"`)
-- `languages: string[]` (e.g. `{"go"}`)
-- `parse_existing(lines) -> ParsedDoc|nil`: parses existing doc comments above a handler.
-- `generate(endpoint, config) -> string[]`: renders fresh doc lines from an `Endpoint`.
-- `update(endpoint, existing_lines, config) -> string[]`: merges `Endpoint` updates into existing doc lines while preserving manual prose and custom annotations.
-- `validate(endpoint, existing_lines, lang_adapter, project) -> Diagnostic[]`: validates doc block against `Endpoint` and source types.
+Project configuration is JSON-only and loaded from `.specforge.json`. User configuration is supplied to `require("specforge").setup(opts)`. Project files are data and are never executed.
