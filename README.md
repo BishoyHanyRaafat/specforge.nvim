@@ -22,11 +22,15 @@ With lazy.nvim:
     -- Optional searchable picker:
     "nvim-telescope/telescope.nvim",
   },
-  config = function()
-    require("specforge").setup({
-      keymaps = { enabled = true },
-    })
-  end,
+  ---@type SpecforgeSetupOptions
+  config = {
+    -- Default keybindings:
+    -- <leader>spg - Generate Swagger documentation
+    -- <leader>spu - Update Swagger documentation
+    -- <leader>spv - Validate Swagger documentation
+    -- <leader>spd - Discover API routes
+    keymaps = { enabled = true },
+  }
 }
 ```
 
@@ -49,10 +53,11 @@ Put the cursor inside a handler, then run one of these commands:
 | `:SpecforgeValidate` | Check docs for stale route details and unresolved types. |
 | `:SpecforgeDiscover` | Open a searchable list of project endpoints; select one to jump to its handler. |
 | `:SpecforgeConfig` | Show the resolved project configuration. |
+| `:SpecforgeInit` | Create `.specforge.json` with the detected adapters and JSON Schema URL. |
 
 To edit inferred values in the preview, press `e`, choose a field, and enter its value. Press `y` or Enter to apply, or `q` to close. In the endpoint picker, use the Telescope search prompt when Telescope is installed; the NUI picker supports `j`/`k`, arrow keys, Enter, and `q`/Escape.
 
-The default keymaps are disabled. Enable them with `keymaps.enabled = true`; the defaults are `<leader>sg` (generate), `<leader>su` (update), `<leader>sv` (validate), and `<leader>sd` (discover). Override these under `keymaps` in `setup()` if needed.
+The default keymaps are disabled. Enable them with `keymaps.enabled = true`; the defaults are `<leader>spg` (generate), `<leader>spu` (update), `<leader>spv` (validate), and `<leader>spd` (discover). Override these under `keymaps` in `setup()` if needed. When the defaults are active and [which-key.nvim](https://github.com/folke/which-key.nvim) is installed, `<leader>sp` appears as the “Specforge” group. which-key.nvim is optional.
 
 Run `:checkhealth specforge` to check adapter registration, Tree-sitter parsers, and project configuration.
 

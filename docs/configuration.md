@@ -4,6 +4,24 @@ Specforge reads project settings from a JSON file named `.specforge.json` at the
 
 Project settings are merged over the options passed to `require("specforge").setup()`. Per-endpoint settings in `endpoints` override inferred values for the selected endpoint. Keymaps are configured through `setup()`; project JSON does not register keymaps.
 
+## Editor completion and validation
+
+Add the schema URL as the `$schema` property in `.specforge.json` to enable editor completion and validation:
+
+```json
+{
+  "$schema": "https://raw.githubusercontent.com/BishoyHanyRaafat/specforge.nvim/main/schemas/specforge.schema.json",
+  "language": "go",
+  "framework": "gin",
+  "generator": "swaggo"
+}
+```
+
+The schema is maintained at [`schemas/specforge.schema.json`](../schemas/specforge.schema.json).
+JSON does not support comments, so the schema provides field descriptions, defaults, and examples through editor completion and hover help instead.
+
+Run `:SpecforgeInit` from a supported project to create a minimal configuration with the detected language, framework, generator, and schema URL. The command leaves an existing `.specforge.json` untouched and reports an error if it cannot detect a compatible adapter set.
+
 ## Complete example
 
 ```json
@@ -25,14 +43,6 @@ Project settings are merged over the options passed to `require("specforge").set
     "middleware_security": {
       "Auth": "BearerAuth",
       "ApiKey": "ApiKeyAuth"
-    },
-    "response_helpers": {
-      "common.BadRequest": {
-        "code": 400,
-        "type": "common.ErrorResponse",
-        "kind": "object",
-        "description": "Invalid request"
-      }
     }
   },
   "tags": {
@@ -108,11 +118,10 @@ Use `endpoints` when you want to set or replace tags for a particular endpoint.
 | `security` | array of strings or objects | Project-wide security requirements, used when route middleware did not infer any. A string is a scheme name; an object has `name` and optional `scopes` string array. |
 | `errors` | array of objects | Responses added to every endpoint. Each object needs numeric `code`; optional fields are `type`, `kind`, and `description`. |
 | `middleware_security` | object of string to string | Maps a literal, case-insensitive substring of a detected middleware name to a security scheme name. Defaults include common Gin auth middleware names mapped to `BearerAuth` and `ApiKeyAuth`. |
-| `response_helpers` | object of helper name to response object | Gin-specific response inference. When the helper name occurs in a handler body, its response is added. Fields: `code` or `status_code`, `type` or `type_name`, optional `kind` and `description`. |
 
 Supported response `kind` values are `object`, `array`, `string`, and `empty`. The `type` field is a Go or Rust type understood by the selected language adapter; omit it for an empty response. For generator-specific syntax, see the configured generator’s documentation.
 
-`response_helpers` is only used by the Gin adapter. `middleware_security` applies when the framework adapter reports middleware names.
+`middleware_security` applies when the framework adapter reports middleware names.
 
 ## `endpoints` overrides
 
@@ -159,12 +168,13 @@ Example:
 require("specforge").setup({
   keymaps = {
     enabled = true,
-    generate = "<leader>sg",
-    update = "<leader>su",
-    validate = "<leader>sv",
-    discover = "<leader>sd",
+    generate = "<leader>spg",
+    update = "<leader>spu",
+    validate = "<leader>spv",
+    discover = "<leader>spd",
   },
 })
 ```
 
 Keymap values are normal-mode mapping strings. `enabled` must be `true` to register them. The project JSON file does not register mappings.
+When the default mappings are enabled and which-key.nvim is installed, Specforge adds the `<leader>sp` group. Custom keymaps do not add this group; which-key.nvim remains optional.

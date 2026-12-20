@@ -1,0 +1,210 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/BishoyHanyRaafat/specforge.nvim/main/schemas/specforge.schema.json",
+  "title": "Specforge project configuration",
+  "description": "Configuration options supported by Specforge in a project's .specforge.json file.",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "format": "uri",
+      "default": "https://raw.githubusercontent.com/BishoyHanyRaafat/specforge.nvim/main/schemas/specforge.schema.json",
+      "description": "URL of the JSON Schema used by the editor for completion and validation."
+    },
+    "language": {
+      "type": "string",
+      "enum": ["go", "rust"],
+      "examples": ["go", "rust"],
+      "description": "Language adapter used to parse handlers and types. Can be omitted when the project and current file identify a supported language."
+    },
+    "framework": {
+      "type": "string",
+      "enum": ["gin", "axum"],
+      "examples": ["gin", "axum"],
+      "description": "Framework adapter used to discover routes and infer handler details. Can be omitted when Specforge detects a supported framework."
+    },
+    "generator": {
+      "type": "string",
+      "enum": ["swaggo", "utoipa"],
+      "examples": ["swaggo", "utoipa"],
+      "description": "Documentation format generator. Can be omitted when Specforge detects a compatible generator."
+    },
+    "defaults": {
+      "$ref": "#/$defs/defaults",
+      "description": "Project-wide fallback values used when handler inference does not provide a value."
+    },
+    "tags": {
+      "type": "object",
+      "description": "Canonical tag names with optional notes. Matching route segments use the configured tag key.",
+      "default": {},
+      "examples": [{ "Users": "User management", "Posts": "Post management" }],
+      "additionalProperties": { "type": "string" }
+    },
+    "endpoints": {
+      "type": "object",
+      "description": "Per-endpoint overrides keyed by endpoint ID or METHOD /path.",
+      "default": {},
+      "examples": [{ "GET /users/{id}": { "summary": "Get a user", "tags": ["Users"] } }],
+      "additionalProperties": { "$ref": "#/$defs/endpoint" }
+    },
+    "ui": {
+      "$ref": "#/$defs/ui",
+      "description": "Preview and popup appearance options."
+    }
+  },
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": { "framework": { "const": "gin" } },
+        "required": ["framework"]
+      },
+      "then": {
+        "properties": {
+          "language": { "const": "go" },
+          "generator": { "const": "swaggo" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "framework": { "const": "axum" } },
+        "required": ["framework"]
+      },
+      "then": {
+        "properties": {
+          "language": { "const": "rust" },
+          "generator": { "const": "utoipa" }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "response": {
+      "type": "object",
+      "description": "An API response description.",
+      "properties": {
+        "code": {
+          "type": "integer", "minimum": 100, "maximum": 599,
+          "description": "HTTP status code, required for configured responses.",
+          "examples": [200, 201, 400]
+        },
+        "type": { "type": "string", "description": "Response type understood by the configured language adapter." },
+        "kind": {
+          "enum": ["object", "array", "string", "empty"],
+          "default": "object",
+          "description": "Response shape used by the documentation generator."
+        },
+        "description": { "type": "string", "description": "Human-readable response description." }
+      },
+      "additionalProperties": false
+    },
+    "security": {
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "scopes": { "type": "array", "items": { "type": "string" } }
+      },
+      "required": ["name"],
+      "additionalProperties": false
+    },
+    "defaults": {
+      "type": "object",
+      "description": "Fallback request, response, and security values applied project-wide.",
+      "properties": {
+        "accept": {
+          "$ref": "#/$defs/mediaTypes",
+          "default": "json",
+          "description": "Fallback request content types."
+        },
+        "produce": {
+          "$ref": "#/$defs/mediaTypes",
+          "default": "json",
+          "description": "Fallback response content types."
+        },
+        "security": {
+          "type": "array",
+          "default": [],
+          "description": "Security requirements used when middleware does not infer any.",
+          "examples": [["BearerAuth"], [{ "name": "ApiKeyAuth", "scopes": [] }]],
+          "items": {
+            "oneOf": [
+              { "type": "string" },
+              { "$ref": "#/$defs/security" }
+            ]
+          }
+        },
+        "errors": {
+          "type": "array",
+          "default": [],
+          "description": "Response definitions added to every endpoint.",
+          "examples": [[{ "code": 400, "type": "ErrorResponse", "kind": "object", "description": "Invalid request" }]],
+          "items": {
+            "allOf": [
+              { "$ref": "#/$defs/response" },
+              { "type": "object", "required": ["code"] }
+            ]
+          }
+        },
+        "middleware_security": {
+          "type": "object",
+          "default": {
+            "Auth": "BearerAuth",
+            "AuthRequired": "BearerAuth",
+            "JWT": "BearerAuth",
+            "JWTAuth": "BearerAuth",
+            "BearerAuth": "BearerAuth",
+            "RequireAuth": "BearerAuth",
+            "ApiKeyAuth": "ApiKeyAuth"
+          },
+          "description": "Maps detected middleware-name substrings to security scheme names.",
+          "examples": [{ "Auth": "BearerAuth", "ApiKey": "ApiKeyAuth" }],
+          "additionalProperties": { "type": "string" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "mediaTypes": {
+      "description": "One content type or a list of content types.",
+      "oneOf": [
+        { "type": "string", "minLength": 1 },
+        { "type": "array", "items": { "type": "string", "minLength": 1 } }
+      ]
+    },
+    "endpoint": {
+      "type": "object",
+      "description": "Optional documentation values that override inference for one endpoint.",
+      "properties": {
+        "summary": { "type": "string", "description": "Short endpoint summary." },
+        "description": { "type": "string", "description": "Longer endpoint description." },
+        "tags": {
+          "type": "array",
+          "description": "Tags to use for this endpoint.",
+          "items": { "type": "string" }
+        },
+        "responses": {
+          "type": "array",
+          "description": "Responses to use for this endpoint.",
+          "items": {
+            "allOf": [
+              { "$ref": "#/$defs/response" },
+              { "type": "object", "required": ["code"] }
+            ]
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "ui": {
+      "type": "object",
+      "description": "Options controlling preview confirmation and popup sizing.",
+      "properties": {
+        "confirm": { "type": "boolean", "default": true, "description": "Show a preview before applying generated docs." },
+        "border": { "type": "string", "default": "rounded", "description": "NUI border style for popups." },
+        "max_width": { "type": "integer", "minimum": 1, "default": 92, "description": "Maximum popup width in cells." },
+        "max_height": { "type": "integer", "minimum": 1, "default": 30, "description": "Maximum popup height in rows." }
+      },
+      "additionalProperties": false
+    }
+  }
+}

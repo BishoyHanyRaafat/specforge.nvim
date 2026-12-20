@@ -353,22 +353,6 @@ local function analyze_handler(fn_info, proj, lang_adapter)
 		end
 	end
 
-	-- Project-configured response helpers (e.g. `common.BadRequest(c, err)`)
-	local helpers = proj and proj.config and proj.config.defaults and proj.config.defaults.response_helpers or {}
-	for helper_name, helper_spec in pairs(helpers) do
-		local escaped = helper_name:gsub("([^%w])", "%%%1")
-		if body:match(escaped .. "%s*%(") then
-			table.insert(responses, {
-				status_code = helper_spec.code or helper_spec.status_code,
-				type_name = helper_spec.type or helper_spec.type_name,
-				kind = helper_spec.kind or "object",
-				description = helper_spec.description,
-				source = "config",
-				confidence = 0.95,
-			})
-		end
-	end
-
 	return {
 		is_handler = true,
 		parameters = parameters,

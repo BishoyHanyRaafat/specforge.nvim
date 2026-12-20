@@ -150,8 +150,7 @@ describe("Gin Framework Adapter", function()
 		end
 		assert.is_not_nil(resp_by_code[201])
 		assert.are.equal("PostResponse", resp_by_code[201].type_name)
-		assert.is_not_nil(resp_by_code[400])
-		assert.are.equal("common.ErrorResponse", resp_by_code[400].type_name)
+		assert.is_nil(resp_by_code[400], "helper calls are not inferred as responses")
 
 		-- GetPost
 		local get_analysis = gin_adapter.analyze_handler(fns[3], proj, go_adapter)

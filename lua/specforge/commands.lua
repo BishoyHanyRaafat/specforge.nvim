@@ -1,6 +1,34 @@
 local M = {}
 
 local registered = false
+local DEFAULT_KEYMAPS = {
+	generate = "<leader>spg",
+	update = "<leader>spu",
+	validate = "<leader>spv",
+	discover = "<leader>spd",
+}
+
+local function is_default_keymap_set(keymaps)
+	for name, lhs in pairs(DEFAULT_KEYMAPS) do
+		if keymaps[name] ~= lhs then
+			return false
+		end
+	end
+	return true
+end
+
+local function register_which_key_group()
+	local ok, which_key = pcall(require, "which-key")
+	if not ok then
+		return
+	end
+
+	if type(which_key.add) == "function" then
+		pcall(which_key.add, { { "<leader>sp", group = "Specforge" } })
+	elseif type(which_key.register) == "function" then
+		pcall(which_key.register, { sp = { name = "Specforge" } }, { prefix = "<leader>" })
+	end
+end
 
 function M.register()
 	if registered then
@@ -27,6 +55,10 @@ function M.register()
 	vim.api.nvim_create_user_command("SpecforgeConfig", function()
 		require("specforge").show_config()
 	end, { desc = "Inspect resolved specforge configuration" })
+
+	vim.api.nvim_create_user_command("SpecforgeInit", function()
+		require("specforge").init_project()
+	end, { desc = "Create .specforge.json from detected adapters" })
 end
 
 ---@param cfg SpecforgeConfig
@@ -46,6 +78,9 @@ function M.register_keymaps(cfg)
 	end
 	if km.discover then
 		vim.keymap.set("n", km.discover, "<cmd>SpecforgeDiscover<CR>", { desc = "Specforge: Discover endpoints" })
+	end
+	if is_default_keymap_set(km) then
+		register_which_key_group()
 	end
 end
 

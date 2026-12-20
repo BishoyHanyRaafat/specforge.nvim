@@ -1,5 +1,54 @@
 local M = {}
 
+---@class SpecforgeResponseConfig
+---@field code? integer HTTP status code.
+---@field type? string Response type name.
+---@field kind? string Response shape such as object, array, string, or empty.
+---@field description? string Response description.
+
+---@class SpecforgeSecurityConfig
+---@field name string Security scheme name.
+---@field scopes? string[] OAuth scopes.
+
+---@class SpecforgeDefaultsConfig
+---@field accept? string|string[] Fallback request media types.
+---@field produce? string|string[] Fallback response media types.
+---@field security? (string|SpecforgeSecurityConfig)[] Project-wide security requirements.
+---@field errors? SpecforgeResponseConfig[] Responses added to every endpoint.
+---@field middleware_security? table<string, string> Maps detected middleware names to security schemes.
+
+---@class SpecforgeEndpointConfig
+---@field summary? string Endpoint summary.
+---@field description? string Endpoint description.
+---@field tags? string[] Endpoint tags.
+---@field responses? SpecforgeResponseConfig[] Endpoint response overrides.
+
+---@class SpecforgeUIConfig
+---@field confirm? boolean Preview generated documentation before applying it.
+---@field border? string NUI border style.
+---@field max_width? integer Maximum popup width in cells.
+---@field max_height? integer Maximum popup height in rows.
+
+---@class SpecforgeKeymapConfig
+---@field enabled? boolean Register Specforge default or overridden mappings.
+---@field generate? string Generate documentation mapping.
+---@field update? string Update documentation mapping.
+---@field validate? string Validate documentation mapping.
+---@field discover? string Discover endpoints mapping.
+---@field preview? string Preview mapping.
+---@field clear? string Clear mapping.
+
+---@class SpecforgeSetupOptions
+---@field language? string Language adapter name.
+---@field framework? string Framework adapter name.
+---@field generator? string Documentation generator name.
+---@field defaults? SpecforgeDefaultsConfig Project-wide fallback values.
+---@field tags? table<string, string> Canonical tag names and optional notes.
+---@field endpoints? table<string, SpecforgeEndpointConfig> Per-endpoint overrides.
+---@field ui? SpecforgeUIConfig Preview and popup options.
+---@field keymaps? SpecforgeKeymapConfig User-facing keymap options.
+---@field project_root_markers? string[] Files and directories used to detect project roots.
+
 ---@class SpecforgeConfig
 ---@field language string|nil
 ---@field framework string|nil
@@ -20,7 +69,6 @@ local DEFAULTS = {
 		produce = "json",
 		security = {},
 		errors = {},
-		response_helpers = {},
 		middleware_security = {
 			Auth = "BearerAuth",
 			AuthRequired = "BearerAuth",
@@ -41,12 +89,13 @@ local DEFAULTS = {
 	},
 	keymaps = {
 		enabled = false,
-		generate = "<leader>sg",
-		update = "<leader>su",
-		validate = "<leader>sv",
-		discover = "<leader>sd",
+		generate = "<leader>spg",
+		update = "<leader>spu",
+		validate = "<leader>spv",
+		discover = "<leader>spd",
+		preview = "<leader>sp",
+		clear = "<leader>sx",
 	},
-	--TODO: project markers should in the language instead
 	project_root_markers = { ".specforge.json", "go.mod", "Cargo.toml", ".git" },
 }
 
@@ -88,7 +137,8 @@ function M.load_project_config(project_root)
 	return nil, nil
 end
 
----@param opts? table
+---Set user-level options merged over Specforge defaults.
+---@param opts? SpecforgeSetupOptions Partial setup configuration.
 function M.setup(opts)
 	user_config = vim.tbl_deep_extend("force", vim.deepcopy(DEFAULTS), opts or {})
 end
