@@ -2,6 +2,29 @@
 
 Specforge is a Neovim plugin for generating and maintaining API documentation. It discovers routes, infers request and response details with Tree-sitter, and generates Swagger and OpenAPI documentation. Preview changes before applying them, update existing docs, and validate them for stale details.
 
+## Features
+
+- **Generate documentation:** Infer an endpoint from its handler and route, review the result in a preview, edit inferred fields, and apply the generated Swagger or OpenAPI documentation.
+- **Update existing documentation:** Refresh generated endpoint details while preserving supported manual prose.
+- **Discover endpoints:** Search the routes in a project and jump directly to the selected handler.
+- **Validate documentation:** Find stale route details and unresolved types.
+- **Configure each project:** Set adapters, defaults, tag mappings, and endpoint overrides in `.specforge.json`.
+- **Inspect resolved settings:** View the project configuration detected by Specforge.
+
+### Command demos
+
+**Generate**
+
+> Video placeholder — `:SpecforgeGenerate`
+
+**Discover**
+
+> Video placeholder — `:SpecforgeDiscover`
+
+### Project configuration example
+
+> Image placeholder — screenshot of `.specforge.json`
+
 ## Requirements
 
 - Neovim 0.10 or newer.
