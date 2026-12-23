@@ -15,15 +15,24 @@ Specforge is a Neovim plugin for generating and maintaining API documentation. I
 
 **Generate**
 
-> Video placeholder — `:SpecforgeGenerate`
+
+
+https://github.com/user-attachments/assets/4177276c-2cdd-434b-b8bc-fa885216282b
+
+
 
 **Discover**
 
-> Video placeholder — `:SpecforgeDiscover`
+
+
+https://github.com/user-attachments/assets/c32e14b5-69f3-4480-b9b9-9403ae699b20
+
+
 
 ### Project configuration example
 
-> Image placeholder — screenshot of `.specforge.json`
+<img width="1506" height="564" alt="Screenshot 2026-12-23 at 11 50 32 AM" src="https://github.com/user-attachments/assets/eea44bd5-a861-461d-91bb-ae42fe2545c9" />
+
 
 ## Requirements
 
